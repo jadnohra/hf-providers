@@ -29,6 +29,59 @@ PROVIDERS = {
 }
 
 
+# ── Reference models (must match crates/hf-providers-core/src/reference.rs) ──
+
+REFERENCE_MODELS = [
+    ('google/gemma-3-4b-it', 'Gemma 3 4B', 4_000_000_000),
+    ('Qwen/Qwen2.5-7B-Instruct', 'Qwen 2.5 7B', 7_600_000_000),
+    ('meta-llama/Llama-3.1-8B-Instruct', 'Llama 3.1 8B', 8_030_000_000),
+    ('mistralai/Mistral-Small-24B-Instruct-2501', 'Mistral Small 24B', 24_000_000_000),
+    ('google/gemma-3-27b-it', 'Gemma 3 27B', 27_400_000_000),
+    ('Qwen/Qwen2.5-Coder-32B-Instruct', 'Qwen 2.5 Coder 32B', 32_500_000_000),
+    ('meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B', 70_600_000_000),
+    ('Qwen/Qwen2.5-72B-Instruct', 'Qwen 2.5 72B', 72_700_000_000),
+    ('meta-llama/Llama-3.1-405B-Instruct', 'Llama 3.1 405B', 405_000_000_000),
+    ('deepseek-ai/DeepSeek-R1', 'DeepSeek R1 671B', 671_000_000_000),
+]
+
+VRAM_OVERHEAD = 0.15
+Q4_BYTES_PER_PARAM = 0.5
+ELEC_RATE = 0.15  # $/kWh
+
+
+def estimate_q4(gpu, params):
+    """Estimate Q4 performance for a model on a GPU. Returns (fits, decode_tok_s, weight_gb)."""
+    weight_gb = params * Q4_BYTES_PER_PARAM / 1e9
+    usable_vram = gpu.get('vram_gb', 0) * (1.0 - VRAM_OVERHEAD)
+    if weight_gb > usable_vram:
+        return False, 0, weight_gb
+    decode_eff = gpu.get('llamacpp_decode_eff', 0.5)
+    decode_tok_s = gpu.get('mem_bw_gb_s', 0) * decode_eff / weight_gb if weight_gb > 0 else 0
+    return True, decode_tok_s, weight_gb
+
+
+def gpu_reference_estimates(gpu):
+    """For each reference model, compute Q4 estimate. Returns list of (short, fits, decode_tok_s, params)."""
+    results = []
+    for model_id, short, params in REFERENCE_MODELS:
+        fits, decode, weight_gb = estimate_q4(gpu, params)
+        results.append((short, fits, decode, params))
+    return results
+
+
+def comfortable_models(gpu):
+    """Return reference models that run comfortably (fits + >= 30 tok/s) at Q4."""
+    return [(short, decode, params)
+            for short, fits, decode, params in gpu_reference_estimates(gpu)
+            if fits and decode >= 30]
+
+
+def max_q4_params(gpu):
+    """Max parameter count (in billions) that fits at Q4."""
+    usable_vram = gpu.get('vram_gb', 0) * (1.0 - VRAM_OVERHEAD)
+    return usable_vram / Q4_BYTES_PER_PARAM
+
+
 def load_json(name):
     path = os.path.join(DATA, name)
     if not os.path.exists(path):
@@ -272,13 +325,21 @@ def build_hw_pages(hardware):
             'intel': 'Intel',
         }.get(vendor, vendor)
 
-        title = f'{name} - {vram}GB VRAM, {int(bw)} GB/s | vram.run'
+        # Compute reference model estimates for this GPU
+        comfy = comfortable_models(gpu)
+        max_b = max_q4_params(gpu)
 
-        desc_parts = [f'{vram}GB VRAM', f'{int(bw)} GB/s bandwidth', f'{tflops:.1f} FP16 TFLOPS']
-        if street:
-            desc_parts.append(f'~${street:,} street price')
-        description = f'{name} ({vendor_label}): ' + ', '.join(desc_parts) + '. See what models fit.'
+        # Title (SEO-optimized)
+        title = f'{name} - {vram}GB VRAM | What LLMs Can You Run? | vram.run'
 
+        # Meta description with model names
+        if comfy:
+            model_mentions = ', '.join(f'{s} at {int(d)} tok/s' for s, d, _ in comfy[:2])
+            description = f'{name}: {vram}GB VRAM, {int(bw)} GB/s, {tdp}W. Runs {model_mentions}. See all compatible LLMs and electricity costs.'
+        else:
+            description = f'{name}: {vram}GB VRAM, {int(bw)} GB/s bandwidth, {tflops:.1f} FP16 TFLOPS, {tdp}W TDP. See what models fit.'
+
+        # Content: h1, spec grid, intro blurb, sections
         content = f'<h1>{esc(name)}</h1>'
         content += f'<p>{esc(vendor_label)}</p>'
         specs = [
@@ -290,6 +351,40 @@ def build_hw_pages(hardware):
         if street:
             specs.append(f'<strong>${street:,}</strong> street price')
         content += '<p>' + ' &middot; '.join(specs) + '</p>'
+
+        # Intro blurb
+        elec_monthly = tdp / 1000 * ELEC_RATE * 24 * 30
+        if comfy:
+            model_list = ', '.join(f'{s} ({int(d)} tok/s)' for s, d, _ in comfy[:3])
+            content += f'<p>The {esc(name)} has {vram}GB of VRAM with {int(bw)} GB/s memory bandwidth and {tflops:.1f} TFLOPS FP16 compute. '
+            content += f'At Q4 quantization, it can comfortably run {model_list}. '
+            content += f'Models larger than ~{max_b:.0f}B parameters won\'t fit even at Q4. '
+            content += f'Electricity cost is approximately ${elec_monthly:.0f}/month at {tdp}W TDP.</p>'
+        else:
+            content += f'<p>The {esc(name)} has {vram}GB of VRAM. With only {vram}GB available, '
+            content += f'no current reference LLMs fit comfortably at Q4 quantization. '
+            content += f'Consider GPUs with 12GB+ VRAM for local inference.</p>'
+
+        # Reference model table
+        estimates = gpu_reference_estimates(gpu)
+        has_any_fit = any(fits for _, fits, _, _ in estimates)
+        if has_any_fit:
+            content += '<h2>What LLMs can you run?</h2>'
+            content += '<table><thead><tr><th>Model</th><th>Params</th><th>Q4 Weight</th><th>Fit</th><th>Decode</th></tr></thead><tbody>'
+            for model_id_short, fits, decode, params in estimates:
+                weight_gb = params * Q4_BYTES_PER_PARAM / 1e9
+                if fits:
+                    fit_label = 'comfortable' if decode >= 30 else 'tight'
+                    decode_str = f'{int(decode)} tok/s'
+                else:
+                    fit_label = "won't fit"
+                    decode_str = ''
+                content += f'<tr><td>{esc(model_id_short)}</td><td>{esc(fmt_params(params))}</td>'
+                content += f'<td>{weight_gb:.0f} GB</td><td>{fit_label}</td><td>{decode_str}</td></tr>'
+            content += '</tbody></table>'
+
+        content += '<h2>Compare with another GPU</h2>'
+        content += '<p>Select another GPU to compare specs and model performance side by side.</p>'
 
         path = f'/hw/{key}'
         page = make_page(path, title, description, content)

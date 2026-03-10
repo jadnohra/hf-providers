@@ -29,6 +29,39 @@ CHECKS = [
     ("/data/hardware.json", 200, "__json_array__", False),
 ]
 
+# Extra checks run only against a real built site (not mock)
+REAL_SITE_CHECKS = [
+    # Browse pages: must have <table> with real data rows, not just a heading
+    ("/models/", 200, "<table>", False),
+    ("/models/", 200, "/model/", False),
+    ("/hardware/", 200, "<table>", False),
+    ("/hardware/", 200, "/hw/", False),
+    ("/providers/", 200, "<table>", False),
+    ("/providers/", 200, "/provider/", False),
+    ("/cloud/", 200, "<table>", False),
+    # Browse pages: must have <h1>
+    ("/models/", 200, "<h1>", False),
+    ("/hardware/", 200, "<h1>", False),
+    ("/providers/", 200, "<h1>", False),
+    ("/cloud/", 200, "<h1>", False),
+    # Browse pages: must have canonical URL
+    ("/models/", 200, "rel=\"canonical\"", False),
+    ("/hardware/", 200, "rel=\"canonical\"", False),
+    # /hw/ pages: intro blurbs and reference model tables
+    ("/hw/rtx_4090/", 200, "What LLMs Can You Run?", False),
+    ("/hw/rtx_4090/", 200, "memory bandwidth", False),
+    ("/hw/rtx_4090/", 200, "<h1>", False),
+    ("/hw/rtx_4090/", 200, "<h2>", False),
+    ("/hw/rtx_4090/", 200, "tok/s", False),
+    ("/hw/rtx_4090/", 200, "rel=\"canonical\"", False),
+    # /model/ page spot check
+    ("/model/meta-llama/Llama-3.3-70B-Instruct/", 200, "<h1>", False),
+    ("/model/meta-llama/Llama-3.3-70B-Instruct/", 200, "Provider", False),
+    # /provider/ page spot check
+    ("/provider/together/", 200, "<h1>", False),
+    ("/provider/together/", 200, "Models", False),
+]
+
 
 def build_mock_site(tmpdir):
     """Create minimal files that satisfy the smoke checks."""
@@ -64,11 +97,13 @@ def start_server(directory, port):
     return srv
 
 
-def run_checks(port):
+def run_checks(port, checks=None):
+    if checks is None:
+        checks = CHECKS
     passed = 0
     failed = 0
 
-    for path, expected_status, content_check, case_insensitive in CHECKS:
+    for path, expected_status, content_check, case_insensitive in checks:
         url = f"http://127.0.0.1:{port}{path}"
         label = path
         try:
@@ -143,6 +178,14 @@ def main():
     print()
 
     passed, failed = run_checks(port)
+
+    # Run extra checks against real built sites
+    if not test_mode:
+        print()
+        print("Real site checks:")
+        p2, f2 = run_checks(port, REAL_SITE_CHECKS)
+        passed += p2
+        failed += f2
 
     srv.shutdown()
     if test_mode:
