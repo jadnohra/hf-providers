@@ -564,8 +564,11 @@ def build_browse_models(models):
     if not models:
         return []
     count = len(models)
-    title = f'All Models - {count} models with inference providers | vram.run'
-    description = f'Browse {count} models available via inference providers. Filter by task, params, providers.'
+    # Find top model names for the description
+    top = sorted(models, key=lambda m: m.get('likes', 0), reverse=True)[:5]
+    top_names = ', '.join(m['id'].split('/')[-1] for m in top)
+    title = f'All Models - {count} AI models with inference providers | vram.run'
+    description = f'Browse {count} AI models with inference providers. Compare {top_names} and more. See parameters, tasks, and which providers serve each model.'
 
     content = f'<h1>All models with providers</h1>'
     content += f'<p>{count} models</p>'
@@ -596,7 +599,7 @@ def build_browse_hw(hardware):
         return []
     count = len(hardware)
     title = f'All Hardware - {count} GPUs and accelerators | vram.run'
-    description = f'Browse {count} GPUs: NVIDIA, AMD, Apple Silicon. Compare VRAM, bandwidth, TFLOPS, pricing.'
+    description = f'Compare {count} GPUs and accelerators from NVIDIA, AMD, Apple Silicon, and Intel. See VRAM, memory bandwidth, TFLOPS, TDP, street pricing, and what LLMs each GPU can run.'
 
     content = f'<h1>All hardware</h1>'
     content += f'<p>{count} entries</p>'
@@ -621,7 +624,7 @@ def build_browse_providers(models):
     if not models:
         return []
     title = f'All Providers - {len(PROVIDERS)} inference providers | vram.run'
-    description = f'Compare {len(PROVIDERS)} inference providers: pricing, throughput, model catalogs.'
+    description = f'Compare {len(PROVIDERS)} inference providers on Hugging Face. See pricing per million tokens, throughput in tokens/second, and which models each provider serves.'
 
     # Count models per provider
     prov_counts = {}
@@ -656,7 +659,7 @@ def build_browse_cloud(cloud, hardware):
 
     count = len(cloud)
     title = f'Cloud GPU Rentals - {count} offerings | vram.run'
-    description = f'Compare {count} cloud GPU rental offerings. Pricing, GPU specs, spot instances.'
+    description = f'Compare {count} cloud GPU rental offerings from CoreWeave, Lambda, RunPod, and more. See hourly pricing, GPU specs, and spot instance availability.'
 
     content = f'<h1>All cloud offerings</h1>'
     content += f'<p>{count} offerings</p>'
