@@ -129,7 +129,7 @@ def ensure_trailing_slash(url):
     return url + '/'
 
 
-def make_page(path, title, description, content_html, canonical=None):
+def make_page(path, title, description, content_html, canonical=None, json_ld=None):
     """Generate a complete HTML page."""
     if canonical is None:
         canonical = ensure_trailing_slash(BASE_URL + path)
@@ -174,6 +174,14 @@ def make_page(path, title, description, content_html, canonical=None):
         '<link rel="stylesheet" href="/style.css">',
         f'<link rel="canonical" href="{esc(canonical)}">\n<link rel="stylesheet" href="/style.css">'
     )
+
+    # Add JSON-LD structured data
+    if json_ld:
+        ld_json = json.dumps(json_ld, ensure_ascii=False)
+        page = page.replace(
+            '</head>',
+            f'<script type="application/ld+json">{ld_json}</script>\n</head>'
+        )
 
     # Hide hero on non-landing pages
     if path != '/':
@@ -449,8 +457,36 @@ def build_hw_pages(hardware):
         content += '<h2>Compare with another GPU</h2>'
         content += '<p>Select another GPU to compare specs and model performance side by side.</p>'
 
+        # JSON-LD structured data
+        manufacturer = {
+            'nvidia': 'NVIDIA', 'amd': 'AMD', 'apple': 'Apple',
+            'intel': 'Intel',
+        }.get(vendor, vendor)
         path = f'/hw/{key}'
-        page = make_page(path, title, description, content)
+        ld = {
+            '@context': 'https://schema.org',
+            '@type': 'TechArticle',
+            'name': name,
+            'description': description,
+            'url': ensure_trailing_slash(BASE_URL + path),
+            'about': {
+                '@type': 'Product',
+                'name': name,
+                'manufacturer': manufacturer,
+                'additionalProperty': [
+                    {'@type': 'PropertyValue', 'name': 'VRAM', 'value': f'{vram}GB'},
+                    {'@type': 'PropertyValue', 'name': 'Memory Bandwidth', 'value': f'{int(bw)} GB/s'},
+                    {'@type': 'PropertyValue', 'name': 'TDP', 'value': f'{tdp}W'},
+                    {'@type': 'PropertyValue', 'name': 'FP16 TFLOPS', 'value': f'{tflops:.1f}'},
+                ],
+            },
+        }
+        if street:
+            ld['about']['additionalProperty'].append(
+                {'@type': 'PropertyValue', 'name': 'Street Price', 'value': f'${street:,}'}
+            )
+
+        page = make_page(path, title, description, content, json_ld=ld)
         write_page(path, page)
         urls.append(path)
 

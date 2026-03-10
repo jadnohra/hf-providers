@@ -65,6 +65,10 @@ REAL_SITE_CHECKS = [
     # /provider/ page spot check
     ("/provider/together/", 200, "<h1>", False),
     ("/provider/together/", 200, "Models", False),
+    # /hw/ pages: JSON-LD structured data
+    ("/hw/rtx_4090/", 200, "application/ld+json", False),
+    ("/hw/rtx_4090/", 200, "schema.org", False),
+    ("/hw/rtx_4090/", 200, "\"VRAM\"", False),
     # Trailing slash consistency: canonical URLs must have trailing slash
     ("/hw/rtx_4090/", 200, "https://vram.run/hw/rtx_4090/", False),
     ("/models/", 200, "https://vram.run/models/", False),
