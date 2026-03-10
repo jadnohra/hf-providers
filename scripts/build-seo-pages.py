@@ -380,6 +380,8 @@ def build_model_pages(models, hardware):
 def build_hw_pages(hardware):
     if not hardware:
         return []
+    # Pre-build list for similar GPU lookups
+    all_hw = [(entry[0], entry[1]) for entry in hardware]
     urls = []
     for entry in hardware:
         key, gpu = entry[0], entry[1]
@@ -452,6 +454,22 @@ def build_hw_pages(hardware):
                     decode_str = ''
                 content += f'<tr><td>{esc(model_id_short)}</td><td>{esc(fmt_params(params))}</td>'
                 content += f'<td>{weight_gb:.0f} GB</td><td>{fit_label}</td><td>{decode_str}</td></tr>'
+            content += '</tbody></table>'
+
+        # Similar GPUs (by VRAM proximity, then bandwidth proximity as tiebreaker)
+        others = [(k, g) for k, g in all_hw if k != key]
+        others.sort(key=lambda x: (abs(x[1].get('vram_gb', 0) - vram),
+                                   abs(x[1].get('mem_bw_gb_s', 0) - bw)))
+        similar = others[:5]
+        if similar:
+            content += '<h2>Similar GPUs</h2>'
+            content += '<table><thead><tr><th>GPU</th><th>VRAM</th><th>BW</th><th>TFLOPS</th><th>TDP</th></tr></thead><tbody>'
+            for sk, sg in similar:
+                content += f'<tr><td><a href="/hw/{esc(sk)}">{esc(sg["name"])}</a></td>'
+                content += f'<td>{sg.get("vram_gb", 0)}GB</td>'
+                content += f'<td>{int(sg.get("mem_bw_gb_s", 0))} GB/s</td>'
+                content += f'<td>{sg.get("fp16_tflops", 0):.1f}</td>'
+                content += f'<td>{sg.get("tdp_w", 0)}W</td></tr>'
             content += '</tbody></table>'
 
         content += '<h2>Compare with another GPU</h2>'

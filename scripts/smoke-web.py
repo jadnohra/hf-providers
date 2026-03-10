@@ -65,6 +65,8 @@ REAL_SITE_CHECKS = [
     # /provider/ page spot check
     ("/provider/together/", 200, "<h1>", False),
     ("/provider/together/", 200, "Models", False),
+    # /hw/ pages: similar GPUs cross-links
+    ("/hw/rtx_4090/", 200, "Similar GPUs", False),
     # /hw/ pages: JSON-LD structured data
     ("/hw/rtx_4090/", 200, "application/ld+json", False),
     ("/hw/rtx_4090/", 200, "schema.org", False),
