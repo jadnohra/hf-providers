@@ -476,10 +476,6 @@ def build_hw_pages(hardware):
         content += '<p>Select another GPU to compare specs and model performance side by side.</p>'
 
         # JSON-LD structured data
-        manufacturer = {
-            'nvidia': 'NVIDIA', 'amd': 'AMD', 'apple': 'Apple',
-            'intel': 'Intel',
-        }.get(vendor, vendor)
         path = f'/hw/{key}'
         ld = {
             '@context': 'https://schema.org',
@@ -488,9 +484,8 @@ def build_hw_pages(hardware):
             'description': description,
             'url': ensure_trailing_slash(BASE_URL + path),
             'about': {
-                '@type': 'Product',
+                '@type': 'Thing',
                 'name': name,
-                'manufacturer': manufacturer,
                 'additionalProperty': [
                     {'@type': 'PropertyValue', 'name': 'VRAM', 'value': f'{vram}GB'},
                     {'@type': 'PropertyValue', 'name': 'Memory Bandwidth', 'value': f'{int(bw)} GB/s'},
