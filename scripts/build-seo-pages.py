@@ -122,10 +122,17 @@ def fmt_num(n):
     return str(n)
 
 
+def ensure_trailing_slash(url):
+    """Ensure URL path has trailing slash (matches Cloudflare's behavior)."""
+    if url.endswith('/') or url.endswith('.html') or url.endswith('.xml'):
+        return url
+    return url + '/'
+
+
 def make_page(path, title, description, content_html, canonical=None):
     """Generate a complete HTML page."""
     if canonical is None:
-        canonical = BASE_URL + path
+        canonical = ensure_trailing_slash(BASE_URL + path)
     shell = load_shell()
 
     # Replace <title>
@@ -860,18 +867,18 @@ def build_sitemap(urls):
     # Browse pages (high priority)
     browse = ['/models', '/hardware', '/providers', '/cloud', '/state-of-inference']
     for p in browse:
-        xml += f'  <url><loc>{BASE_URL}{p}</loc><lastmod>{now}</lastmod><priority>0.8</priority></url>\n'
+        xml += f'  <url><loc>{ensure_trailing_slash(BASE_URL + p)}</loc><lastmod>{now}</lastmod><priority>0.8</priority></url>\n'
 
     # Comparison pages (slightly higher priority than detail)
     compare_urls = sorted(u for u in urls if u.startswith('/compare/') or u.startswith('/check/'))
     for u in compare_urls:
-        xml += f'  <url><loc>{BASE_URL}{u}</loc><lastmod>{now}</lastmod><priority>0.7</priority></url>\n'
+        xml += f'  <url><loc>{ensure_trailing_slash(BASE_URL + u)}</loc><lastmod>{now}</lastmod><priority>0.7</priority></url>\n'
 
     # Detail pages
     for u in sorted(urls):
         if u in browse or u == '/' or u.startswith('/compare/') or u.startswith('/check/'):
             continue
-        xml += f'  <url><loc>{BASE_URL}{u}</loc><lastmod>{now}</lastmod><priority>0.6</priority></url>\n'
+        xml += f'  <url><loc>{ensure_trailing_slash(BASE_URL + u)}</loc><lastmod>{now}</lastmod><priority>0.6</priority></url>\n'
 
     xml += '</urlset>\n'
 

@@ -65,6 +65,13 @@ REAL_SITE_CHECKS = [
     # /provider/ page spot check
     ("/provider/together/", 200, "<h1>", False),
     ("/provider/together/", 200, "Models", False),
+    # Trailing slash consistency: canonical URLs must have trailing slash
+    ("/hw/rtx_4090/", 200, "https://vram.run/hw/rtx_4090/", False),
+    ("/models/", 200, "https://vram.run/models/", False),
+    ("/model/meta-llama/Meta-Llama-3-8B/", 200, "https://vram.run/model/meta-llama/Meta-Llama-3-8B/", False),
+    # Sitemap must have trailing slashes
+    ("/sitemap.xml", 200, "https://vram.run/models/", False),
+    ("/sitemap.xml", 200, "https://vram.run/hw/", False),
 ]
 
 
