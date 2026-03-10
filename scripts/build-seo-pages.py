@@ -202,9 +202,32 @@ def write_page(rel_path, page_html):
 
 # ── Model pages ──
 
-def build_model_pages(models):
+def model_gpu_compatibility(params, hw_map):
+    """For a model with given params, find which popular GPUs can run it at Q4.
+    Returns list of (gpu_name, gpu_key, decode_tok_s, vram_gb) for fitting GPUs."""
+    if not params or not hw_map:
+        return []
+    results = []
+    for gpu_key in POPULAR_GPU_KEYS:
+        gpu = hw_map.get(gpu_key)
+        if not gpu:
+            continue
+        fits, decode, weight_gb = estimate_q4(gpu, params)
+        if fits:
+            results.append((gpu['name'], gpu_key, decode, gpu.get('vram_gb', 0)))
+    return results
+
+
+def build_model_pages(models, hardware):
     if not models:
         return []
+
+    # Build hw lookup for GPU compatibility
+    hw_map = {}
+    if hardware:
+        for entry in hardware:
+            hw_map[entry[0]] = entry[1]
+
     urls = []
     for m in models:
         model_id = m['id']
@@ -234,13 +257,15 @@ def build_model_pages(models):
 
         prov_count = len(live_providers)
 
+        # GPU compatibility
+        gpu_compat = model_gpu_compatibility(params, hw_map) if params else []
+        q4_weight_gb = params * Q4_BYTES_PER_PARAM / 1e9 if params else 0
+
         # Build title
-        title_parts = [short_name]
+        title = short_name
         if params:
-            title_parts.append(fmt_params(params))
-        if prov_count:
-            title_parts.append(f'{prov_count} providers')
-        title = ' - '.join(title_parts) + ' | vram.run'
+            title += f' - {fmt_params(params)}'
+        title += ' | GPU Requirements | vram.run'
 
         # Build description
         desc_parts = []
@@ -258,10 +283,13 @@ def build_model_pages(models):
                 desc_parts.append(f'{prov_count} providers, from ${cheapest[1]:.2f}/1M tokens')
             else:
                 desc_parts.append(f'{prov_count} providers')
-        description = f'Run {short_name}'
+        if gpu_compat:
+            gpu_names = ', '.join(g[0] for g in gpu_compat[:3])
+            desc_parts.append(f'runs on {gpu_names}')
+        description = f'{short_name}'
         if desc_parts:
-            description += f' ({", ".join(desc_parts)})'
-        description += '. Compare pricing, throughput, hardware requirements.'
+            description += f': {", ".join(desc_parts)}'
+        description += '. Compare pricing, throughput, GPU requirements.'
 
         # Build content
         content = f'<h1>{esc(name)}</h1>'
@@ -281,9 +309,26 @@ def build_model_pages(models):
         if specs:
             content += '<p>' + ' &middot; '.join(specs) + '</p>'
 
+        # Intro blurb
+        if params:
+            content += f'<p>{esc(short_name)} is a {esc(fmt_params(params))} parameter model. '
+            content += f'At Q4 quantization it requires {q4_weight_gb:.0f}GB of VRAM. '
+            if gpu_compat:
+                comfy = [(n, k, d) for n, k, d, _ in gpu_compat if d >= 30]
+                if comfy:
+                    gpu_list = ', '.join(f'{n} ({int(d)} tok/s)' for n, _, d in comfy[:3])
+                    content += f'It runs comfortably on {gpu_list}.'
+                else:
+                    tight = gpu_compat[:3]
+                    gpu_list = ', '.join(f'{n} ({int(d)} tok/s)' for n, _, d, _ in tight)
+                    content += f'It fits on {gpu_list} but performance may be limited.'
+            else:
+                content += f'It requires a GPU with at least {q4_weight_gb:.0f}GB of VRAM.'
+            content += '</p>'
+
         # Provider table
         if live_providers:
-            content += '<h2>Providers</h2>'
+            content += '<h2>Inference providers</h2>'
             content += '<table><thead><tr><th>Provider</th><th>$/1M in</th><th>$/1M out</th><th>Throughput</th></tr></thead><tbody>'
             for p in live_providers:
                 ip = p.get('input_price')
@@ -294,6 +339,17 @@ def build_model_pages(models):
                 tp_str = f'{int(tp)} tok/s' if tp else ''
                 content += f'<tr><td><a href="/provider/{esc(p["id"])}">{esc(p["name"])}</a></td>'
                 content += f'<td>{ip_str}</td><td>{op_str}</td><td>{tp_str}</td></tr>'
+            content += '</tbody></table>'
+
+        # GPU compatibility table
+        if gpu_compat:
+            content += '<h2>GPU compatibility</h2>'
+            content += '<table><thead><tr><th>GPU</th><th>VRAM</th><th>Q4 Decode</th><th>Verdict</th></tr></thead><tbody>'
+            for gpu_name, gpu_key, decode, vram in gpu_compat[:10]:
+                slug = gpu_key_to_slug(gpu_key)
+                verdict = 'comfortable' if decode >= 30 else 'tight'
+                content += f'<tr><td><a href="/hw/{esc(gpu_key)}">{esc(gpu_name)}</a></td>'
+                content += f'<td>{vram}GB</td><td>{int(decode)} tok/s</td><td>{verdict}</td></tr>'
             content += '</tbody></table>'
 
         path = f'/model/{model_id}'
@@ -857,7 +913,7 @@ def main():
     all_urls = []
 
     # Model pages
-    urls = build_model_pages(models)
+    urls = build_model_pages(models, hardware)
     print(f'  model pages: {len(urls)}')
     all_urls.extend(urls)
 

@@ -54,9 +54,14 @@ REAL_SITE_CHECKS = [
     ("/hw/rtx_4090/", 200, "<h2>", False),
     ("/hw/rtx_4090/", 200, "tok/s", False),
     ("/hw/rtx_4090/", 200, "rel=\"canonical\"", False),
-    # /model/ page spot check
-    ("/model/meta-llama/Llama-3.3-70B-Instruct/", 200, "<h1>", False),
-    ("/model/meta-llama/Llama-3.3-70B-Instruct/", 200, "Provider", False),
+    # /model/ page spot check: model with params (blurb + GPU compat)
+    ("/model/meta-llama/Meta-Llama-3-8B/", 200, "<h1>", False),
+    ("/model/meta-llama/Meta-Llama-3-8B/", 200, "parameter model", False),
+    ("/model/meta-llama/Meta-Llama-3-8B/", 200, "GPU compatibility", False),
+    ("/model/meta-llama/Meta-Llama-3-8B/", 200, "GPU Requirements", False),
+    # /model/ page spot check: model without params (still has providers)
+    ("/model/meta-llama/Llama-3.1-8B-Instruct/", 200, "<h1>", False),
+    ("/model/meta-llama/Llama-3.1-8B-Instruct/", 200, "Inference providers", False),
     # /provider/ page spot check
     ("/provider/together/", 200, "<h1>", False),
     ("/provider/together/", 200, "Models", False),
