@@ -142,9 +142,11 @@ function wireSearch(inputId, ddId) {
     let modelMatches = [];
     if (query.length >= 2) {
       if (state.models) {
-        const q = query.toLowerCase();
+        // Strip separators so casual queries match hyphenated ids
+        // (e.g. "GLM5.2" -> "glm5.2" matches "zai-org/GLM-5.2").
+        const q = query.toLowerCase().replace(/[-_ ]/g, '');
         modelMatches = state.models.filter(m =>
-          m.id.toLowerCase().includes(q)
+          m.id.toLowerCase().replace(/[-_ ]/g, '').includes(q)
         ).slice(0, 5);
       } else {
         try {
